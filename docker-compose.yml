@@ -1,0 +1,19 @@
+services:
+  chess-app:
+    container_name: chess-app
+    build:
+      context: .
+      args:
+        # Build-time: baked into the client JS bundle by `next build`, so the
+        # browser opens its Socket.io connection against the right origin.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://ruichi.online}
+    image: chess-and-chese:latest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      # Run-time: read by server.ts for the Socket.io CORS allow-origin.
+      # Falls back to the production domain if the shell/.env doesn't set it.
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://ruichi.online}
+      PORT: 3000
+      NODE_ENV: production

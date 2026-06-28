@@ -1,0 +1,18 @@
+# Keep the build context small & deterministic — rebuild artifacts inside the image.
+node_modules
+.next
+npm-debug.log*
+
+# Local-only environment (production values are injected via docker-compose).
+.env.local
+.env*.local
+
+# Tooling / VCS noise that has no business in the image.
+.git
+.gitignore
+.claude
+*.tsbuildinfo
+Dockerfile
+.dockerignore
+docker-compose.yml
+DEPLOY.md
