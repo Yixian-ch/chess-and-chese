@@ -4,16 +4,18 @@ services:
     build:
       context: .
       args:
-        # Build-time: baked into the client JS bundle by `next build`, so the
-        # browser opens its Socket.io connection against the right origin.
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://ruichi.online}
+        # Build-time: baked into the client JS bundle by `next build`. Empty unless
+        # you export NEXT_PUBLIC_API_URL (or set it in a .env file next to this one).
+        # When empty, the browser uses window.location.origin — fine for IP access.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
     image: chess-and-chese:latest
     restart: unless-stopped
     ports:
       - "3000:3000"
     environment:
-      # Run-time: read by server.ts for the Socket.io CORS allow-origin.
-      # Falls back to the production domain if the shell/.env doesn't set it.
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://ruichi.online}
-      PORT: 3000
-      NODE_ENV: production
+      # Run-time: read by server.ts for the Socket.io CORS origin. Passed through
+      # ONLY when set on the host (no `=`), so it stays unset by default and the
+      # server allows all origins. Set it to lock CORS to your domain later.
+      - NEXT_PUBLIC_API_URL
+      - PORT=3000
+      - NODE_ENV=production

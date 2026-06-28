@@ -1,7 +1,10 @@
 # Deploy Guide — chess-and-chese
 
-A single container running **Next.js + Socket.io** on port `3000`, served at
-**https://ruichi.online**.
+A single container running **Next.js + Socket.io** on port `3000`.
+
+No domain required: by default the app serves at `http://<your-server-ip>:3000`,
+the browser auto-connects its socket to that same origin, and the server accepts
+any origin. Add a domain later (step 5) only when you have one.
 
 ---
 
@@ -9,45 +12,39 @@ A single container running **Next.js + Socket.io** on port `3000`, served at
 
 - Docker Engine + Docker Compose v2 (`docker compose version` should work)
 - This project copied to the server (e.g. `git clone` or `scp`)
-- A reverse proxy (Nginx / Caddy / Traefik) terminating TLS for
-  `ruichi.online` and forwarding to `127.0.0.1:3000`, **with WebSocket upgrade
-  enabled** (Socket.io needs it).
+- Port `3000` open in the server's firewall / security group
 
 ---
 
-## 2. Set your production URL
-
-`NEXT_PUBLIC_API_URL` must be `https://ruichi.online`. It's already the default
-baked into `Dockerfile` + `docker-compose.yml`, so you can skip this step.
-
-To override without editing files, create a `.env` next to `docker-compose.yml`:
+## 2. Build & run (detached)
 
 ```bash
-echo "NEXT_PUBLIC_API_URL=https://ruichi.online" > .env
-```
-
-> ⚠️ This value is needed at **build time** (it's compiled into the browser
-> bundle) *and* run time (Socket.io CORS). `docker compose` below passes it to
-> both automatically.
-
----
-
-## 3. Build & run (detached)
-
-```bash
-# Build the image and start it in the background:
 docker compose up -d --build
 ```
 
-That's it. The app is live on `http://127.0.0.1:3000` → proxy it to
-`https://ruichi.online`.
+That's it. The app is live at:
+
+```
+http://<your-server-ip>:3000
+```
+
+Open that from France and from China — no extra configuration needed.
+
+---
+
+## 3. Verify it's up
+
+```bash
+docker compose logs -f      # look for: > Ready on http://localhost:3000
+docker compose ps           # STATUS should be "Up"
+```
 
 ---
 
 ## 4. Day-to-day commands
 
 ```bash
-docker compose logs -f          # tail logs (look for "> Ready on http://localhost:3000")
+docker compose logs -f          # tail logs
 docker compose ps               # status
 docker compose restart          # restart the app
 docker compose down             # stop & remove the container
@@ -56,12 +53,22 @@ docker compose up -d --build    # redeploy after pulling new code
 
 ---
 
-## 5. Changing the domain later
+## 5. (Optional) Add a real domain later
 
-If you move off `ruichi.online`, set the new value and **rebuild** (a plain
-restart won't re-bake the browser bundle):
+When you have a domain pointed at the server (ideally behind an HTTPS reverse
+proxy — Nginx / Caddy / Traefik — with **WebSocket upgrade enabled**), bind the
+app to it by setting `NEXT_PUBLIC_API_URL` and **rebuilding**.
+
+`NEXT_PUBLIC_API_URL` is compiled into the browser bundle, so a plain restart
+won't pick it up — you must rebuild:
 
 ```bash
-echo "NEXT_PUBLIC_API_URL=https://new-domain.com" > .env
+# Create a .env next to docker-compose.yml:
+echo "NEXT_PUBLIC_API_URL=https://your-domain.com" > .env
+
+# Rebuild + restart (bakes the domain into the client, locks CORS to it):
 docker compose up -d --build
 ```
+
+To go back to IP-based access, delete the `.env` (or unset the variable) and
+rebuild again.

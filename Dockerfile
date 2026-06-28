@@ -15,10 +15,11 @@ RUN apk add --no-cache libc6-compat
 COPY package.json package-lock.json ./
 RUN npm ci
 
-# NEXT_PUBLIC_* values are inlined into the *client* bundle at build time, so the
-# production origin must be known here — not only at runtime. Overridable via the
-# docker-compose build arg; defaults to the production domain.
-ARG NEXT_PUBLIC_API_URL=https://ruichi.online
+# NEXT_PUBLIC_* values are inlined into the *client* bundle at build time. Left
+# empty by default: with no value, the browser falls back to window.location.origin
+# (see src/lib/socket/client.ts), so the app works at whatever host/IP it's served
+# from. Set this build arg only once you have a fixed public domain.
+ARG NEXT_PUBLIC_API_URL=
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 
 COPY . .
@@ -49,9 +50,9 @@ COPY --from=builder /app/.next ./.next
 COPY next.config.mjs tsconfig.json server.ts ./
 COPY src ./src
 
-# Re-declared for the running process: server.ts reads this for the Socket.io
-# CORS origin. docker-compose overrides it at run time.
-ENV NEXT_PUBLIC_API_URL=https://ruichi.online
+# NEXT_PUBLIC_API_URL is intentionally left unset here: server.ts reads it for the
+# Socket.io CORS origin and falls back to "allow all" when absent (origin ?? true).
+# Provide it via docker-compose / `-e` once you have a real domain to lock CORS down.
 ENV PORT=3000
 
 EXPOSE 3000
