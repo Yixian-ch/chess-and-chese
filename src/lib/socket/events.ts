@@ -17,6 +17,7 @@ export const SocketEvents = {
   MOVE: "move",
   REQUEST_SYNC: "request_sync",
   HEARTBEAT: "heartbeat",
+  REMATCH: "rematch",
   // server → client
   ROOM_JOINED: "room_joined",
   GAME_STATE_SYNC: "game_state_sync",
@@ -24,6 +25,8 @@ export const SocketEvents = {
   PLAYER_RECONNECTED: "player_reconnected",
   INVALID_MOVE: "invalid_move",
   ERROR: "error",
+  REMATCH_ACCEPTED: "rematch_accepted",
+  REMATCH_REJECTED: "rematch_rejected",
 } as const;
 
 /** A seat assignment — players are "w"/"b", everyone else spectates. */
@@ -54,7 +57,7 @@ export interface RequestSyncPayload {
 
 export interface RoomJoinedPayload {
   room: RoomInfo;
-  you: { role: Role; clientId: string };
+  you: { role: Role; clientId: string; name: string };
   state: GameState;
 }
 
@@ -78,12 +81,22 @@ export interface ErrorPayload {
 // --- Typed Socket.io event maps --------------------------------------------
 // Keys MUST match the SocketEvents string values above.
 
+export interface RematchPayload {
+  roomId: string;
+}
+
+export interface RematchResultPayload {
+  room: RoomInfo;
+  state: GameState;
+}
+
 export interface ClientToServerEvents {
   join_room: (payload: JoinRoomPayload) => void;
   move: (payload: MovePayload) => void;
   request_sync: (payload: RequestSyncPayload) => void;
   /** RTT probe — server immediately acks with its timestamp. */
   heartbeat: (clientSentAt: number, ack: (serverTime: number) => void) => void;
+  rematch: (payload: RematchPayload) => void;
 }
 
 export interface ServerToClientEvents {
@@ -93,6 +106,8 @@ export interface ServerToClientEvents {
   player_reconnected: (payload: PlayerPresencePayload) => void;
   invalid_move: (payload: ErrorPayload) => void;
   error: (payload: ErrorPayload) => void;
+  rematch_accepted: (payload: RematchResultPayload) => void;
+  rematch_rejected: (payload: ErrorPayload) => void;
 }
 
 /** Per-connection state we stash on the server socket for quick lookups. */

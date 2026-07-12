@@ -1,5 +1,6 @@
 import { roomManager } from "../../server/roomManager";
 import { SocketEvents } from "./events";
+import type { PlayerColor } from "../chess/types";
 import type {
   ClientToServerEvents,
   InterServerEvents,
@@ -64,7 +65,14 @@ export function registerSocketHandlers(io: ChessServer): void {
       // The joining socket gets the full picture: its role plus current state.
       socket.emit(SocketEvents.ROOM_JOINED, {
         room: roomManager.toRoomInfo(room),
-        you: { role, clientId },
+        you: {
+          role,
+          clientId,
+          name:
+            role === "spectator"
+              ? name
+              : roomManager.nameOf(room, role as PlayerColor),
+        },
         state: roomManager.getState(roomId),
       });
 
@@ -79,7 +87,7 @@ export function registerSocketHandlers(io: ChessServer): void {
       if (reconnected && role !== "spectator") {
         socket.to(roomId).emit(SocketEvents.PLAYER_RECONNECTED, {
           color: role,
-          name: roomManager.nameOf(room, role),
+          name: roomManager.nameOf(room, role as PlayerColor),
           connected: true,
           room: roomManager.toRoomInfo(room),
         });
@@ -101,7 +109,18 @@ export function registerSocketHandlers(io: ChessServer): void {
         return;
       }
 
-      const result = roomManager.applyMove(roomId, clientId, payload);
+      const result = roomManager.applyMove(
+        roomId,
+        clientId,
+        payload,
+        (room) => {
+          // Turn timer expired — broadcast the timeout result to all clients.
+          io.to(roomId).emit(SocketEvents.GAME_STATE_SYNC, {
+            room: roomManager.toRoomInfo(room),
+            state: roomManager.getState(roomId),
+          });
+        }
+      );
       if (!result.ok) {
         socket.emit(SocketEvents.INVALID_MOVE, {
           code: result.error ?? "illegal",
@@ -144,6 +163,41 @@ export function registerSocketHandlers(io: ChessServer): void {
       socket.emit(SocketEvents.GAME_STATE_SYNC, {
         room: roomManager.toRoomInfo(room),
         state: roomManager.getState(payload.roomId),
+      });
+    });
+
+    // --- Rematch ------------------------------------------------------------
+    // A player requests a rematch after the game ends. The server resets the
+    // board and broadcasts the new state to everyone in the room.
+    socket.on(SocketEvents.REMATCH, (payload) => {
+      const { roomId } = socket.data;
+      if (!roomId || !payload?.roomId) {
+        socket.emit(SocketEvents.REMATCH_REJECTED, {
+          code: "bad_request",
+          message: "Rematch rejected: missing room identity.",
+        });
+        return;
+      }
+
+      const room = roomManager.resetGame(roomId, (r) => {
+        // Turn timer expired during the rematch game.
+        io.to(roomId).emit(SocketEvents.GAME_STATE_SYNC, {
+          room: roomManager.toRoomInfo(r),
+          state: roomManager.getState(roomId),
+        });
+      });
+
+      if (!room) {
+        socket.emit(SocketEvents.REMATCH_REJECTED, {
+          code: "room_not_found",
+          message: "Rematch rejected: room does not exist.",
+        });
+        return;
+      }
+
+      io.to(roomId).emit(SocketEvents.REMATCH_ACCEPTED, {
+        room: roomManager.toRoomInfo(room),
+        state: roomManager.getState(roomId),
       });
     });
 

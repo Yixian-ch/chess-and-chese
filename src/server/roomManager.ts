@@ -31,6 +31,10 @@ interface Room {
   seats: { w?: Seat; b?: Seat };
   spectators: Map<string, Seat>;
   createdAt: number;
+  /** Timer for the current player's turn. Fires after turnTimeoutMs. */
+  turnTimer: ReturnType<typeof setTimeout> | null;
+  /** Milliseconds before the current player forfeits on timeout. */
+  turnTimeoutMs: number;
 }
 
 export interface JoinResult {
@@ -64,6 +68,8 @@ class RoomManager {
         seats: {},
         spectators: new Map(),
         createdAt: Date.now(),
+        turnTimer: null,
+        turnTimeoutMs: 60_000,
       };
       this.rooms.set(roomId, room);
     }
@@ -139,7 +145,18 @@ class RoomManager {
    * Validate and apply a move on behalf of a client. Enforces seat ownership
    * and turn order — spectators and out-of-turn players are rejected.
    */
-  applyMove(roomId: string, clientId: string, move: MovePayload): MoveResult {
+  /**
+   * Validate and apply a move on behalf of a client. Enforces seat ownership
+   * and turn order — spectators and out-of-turn players are rejected.
+   * @param onTimeout Optional callback invoked when the turn timer expires,
+   *   receiving the room so the caller can broadcast the updated state.
+   */
+  applyMove(
+    roomId: string,
+    clientId: string,
+    move: MovePayload,
+    onTimeout?: (room: Room) => void
+  ): MoveResult {
     const room = this.rooms.get(roomId);
     if (!room) return { ok: false, error: "room_not_found" };
 
@@ -153,6 +170,12 @@ class RoomManager {
       promotion: move.promotion,
     });
     if (!applied) return { ok: false, error: "illegal_move" };
+
+    // Reset the turn timer after a successful move.
+    this.clearTurnTimer(room);
+    if (!room.game.isGameOver()) {
+      this.startTurnTimer(room, onTimeout);
+    }
 
     return { ok: true };
   }
@@ -220,6 +243,57 @@ class RoomManager {
   /** Look up a seat's display name by color — used for presence messages. */
   nameOf(room: Room, color: PlayerColor): string {
     return room.seats[color]?.name ?? (color === "w" ? "White" : "Black");
+  }
+
+  /**
+   * Reset the game for a rematch. Clears the board, result, and restarts
+   * the turn timer. Both players keep their seats and colors.
+   * @param onTimeout Optional callback invoked when the turn timer expires.
+   */
+  resetGame(roomId: string, onTimeout?: (room: Room) => void): Room | undefined {
+    const room = this.rooms.get(roomId);
+    if (!room) return undefined;
+
+    this.clearTurnTimer(room);
+    room.game = createGame();
+    this.startTurnTimer(room, onTimeout);
+    return room;
+  }
+
+  /**
+   * Start a countdown for the current player. On expiry the opponent wins.
+   * @param onTimeout Optional callback invoked after the timeout is applied,
+   *   receiving the room so the caller can broadcast the updated state.
+   */
+  private startTurnTimer(room: Room, onTimeout?: (room: Room) => void): void {
+    if (room.turnTimer) return; // already ticking
+
+    const currentTurn = room.game.turn(); // "w" | "b"
+    room.turnTimer = setTimeout(() => {
+      // The player whose turn it was has run out of time.
+      // The opponent wins.
+      const winner: PlayerColor = currentTurn === "w" ? "b" : "w";
+      const loserName =
+        room.seats[currentTurn]?.name ?? (currentTurn === "w" ? "White" : "Black");
+
+      // Force the game into a timeout result via chess.js resignation.
+      // We use the PGN header to mark the reason, then set isGameOver.
+      room.game.header("Result", currentTurn === "w" ? "0-1" : "1-0");
+      room.game.header("Termination", "time forfeit");
+
+      room.turnTimer = null;
+
+      // Notify the caller so it can broadcast the updated state.
+      onTimeout?.(room);
+    }, room.turnTimeoutMs);
+  }
+
+  /** Cancel the active turn timer if one exists. */
+  private clearTurnTimer(room: Room): void {
+    if (room.turnTimer) {
+      clearTimeout(room.turnTimer);
+      room.turnTimer = null;
+    }
   }
 }
 

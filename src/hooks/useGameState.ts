@@ -15,6 +15,7 @@ import {
   type ErrorPayload,
   type GameStateSyncPayload,
   type PlayerPresencePayload,
+  type RematchResultPayload,
   type Role,
   type RoomJoinedPayload,
 } from "@/lib/socket/events";
@@ -30,8 +31,10 @@ export interface UseGameStateResult {
   state: GameState;
   room: RoomInfo | null;
   role: Role;
+  name: string;
   makeMove: (from: string, to: string, promotion?: PromotionPiece) => boolean;
   requestSync: () => void;
+  requestRematch: () => void;
   lastError: string | null;
 }
 
@@ -50,6 +53,7 @@ export function useGameState(
   const [state, setState] = useState<GameState>(() => initialGameState());
   const [room, setRoom] = useState<RoomInfo | null>(null);
   const [role, setRole] = useState<Role>("spectator");
+  const [name, setName] = useState<string>(params.name);
   const [lastError, setLastError] = useState<string | null>(null);
 
   const gameRef = useRef<Chess>(createGame());
@@ -84,6 +88,7 @@ export function useGameState(
 
     const onRoomJoined = (payload: RoomJoinedPayload) => {
       setRole(payload.you.role);
+      setName(payload.you.name);
       setRoom(payload.room);
       gameRef.current = createGame(payload.state.fen);
       setState(payload.state);
@@ -118,12 +123,28 @@ export function useGameState(
       setLastError(payload.message);
     };
 
+    // Rematch accepted: the server has reset the game for both players.
+    // We reseed the mirror from the new FEN and adopt the fresh state.
+    const onRematchAccepted = (payload: RematchResultPayload) => {
+      setRoom(payload.room);
+      gameRef.current = createGame(payload.state.fen);
+      setState(payload.state);
+      setLastError(null);
+    };
+
+    // Rematch rejected: the other player declined, surface the message.
+    const onRematchRejected = (payload: ErrorPayload) => {
+      setLastError(payload.message);
+    };
+
     socket.on(SocketEvents.ROOM_JOINED, onRoomJoined);
     socket.on(SocketEvents.GAME_STATE_SYNC, onSync);
     socket.on(SocketEvents.PLAYER_DISCONNECTED, onPresence);
     socket.on(SocketEvents.PLAYER_RECONNECTED, onPresence);
     socket.on(SocketEvents.INVALID_MOVE, onInvalidMove);
     socket.on(SocketEvents.ERROR, onError);
+    socket.on(SocketEvents.REMATCH_ACCEPTED, onRematchAccepted);
+    socket.on(SocketEvents.REMATCH_REJECTED, onRematchRejected);
 
     return () => {
       socket.off("connect", join);
@@ -133,6 +154,8 @@ export function useGameState(
       socket.off(SocketEvents.PLAYER_RECONNECTED, onPresence);
       socket.off(SocketEvents.INVALID_MOVE, onInvalidMove);
       socket.off(SocketEvents.ERROR, onError);
+      socket.off(SocketEvents.REMATCH_ACCEPTED, onRematchAccepted);
+      socket.off(SocketEvents.REMATCH_REJECTED, onRematchRejected);
     };
   }, [socket]);
 
@@ -190,5 +213,18 @@ export function useGameState(
     });
   };
 
-  return { state, room, role, makeMove, requestSync, lastError };
+  /**
+   * Sends a rematch request to the server. Only players (w/b) should call this;
+   * the server will forward the request to the opponent and handle acceptance.
+   */
+  const requestRematch = () => {
+    if (!socket) {
+      return;
+    }
+    socket.emit(SocketEvents.REMATCH, {
+      roomId: paramsRef.current.roomId,
+    });
+  };
+
+  return { state, room, role, name, makeMove, requestSync, requestRematch, lastError };
 }

@@ -65,7 +65,7 @@ export default function RoomPage({ params }: { params: { roomId: string } }) {
   }, []);
 
   const { socket, status, latency } = useSocket();
-  const { state, room, role, makeMove, requestSync, lastError } = useGameState(
+  const { state, room, role, makeMove, requestSync, requestRematch, lastError } = useGameState(
     socket,
     { roomId, clientId, name }
   );
@@ -106,6 +106,9 @@ export default function RoomPage({ params }: { params: { roomId: string } }) {
         <Controls
           onFlip={() => setFlipped((f) => !f)}
           onResync={requestSync}
+          onRematch={requestRematch}
+          isGameOver={state.result.isOver}
+          isPlayer={role !== "spectator"}
         />
       </div>
     ),
@@ -275,14 +278,30 @@ function RoleBadge({ role }: { role: Role }) {
 function Controls({
   onFlip,
   onResync,
+  onRematch,
+  isGameOver,
+  isPlayer,
 }: {
   onFlip: () => void;
   onResync: () => void;
+  onRematch: () => void;
+  isGameOver: boolean;
+  isPlayer: boolean;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-2">
-      <ControlButton label="Flip" onClick={onFlip} icon="⇅" />
-      <ControlButton label="Resync" onClick={onResync} icon="⟳" variant="accent" />
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-2 gap-2">
+        <ControlButton label="Flip" onClick={onFlip} icon="⇅" />
+        <ControlButton label="Resync" onClick={onResync} icon="⟳" variant="accent" />
+      </div>
+      {isGameOver && isPlayer && (
+        <ControlButton
+          label="Rematch"
+          onClick={onRematch}
+          icon="↻"
+          variant="accent"
+        />
+      )}
     </div>
   );
 }
