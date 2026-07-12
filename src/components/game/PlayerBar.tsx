@@ -48,8 +48,8 @@ export default function PlayerBar({
           className={cn(
             "flex h-11 w-11 items-center justify-center rounded-xl text-sm font-bold",
             player.color === "w"
-              ? "bg-slate-100 text-ink-900"
-              : "bg-ink-700 text-slate-100 ring-1 ring-white/10"
+              ? "bg-sand-100 text-ink-950"
+              : "bg-ink-700 text-sand-100 ring-1 ring-sand-200/10"
           )}
         >
           {initials}
@@ -66,20 +66,20 @@ export default function PlayerBar({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           {player.flag && <span className="text-base leading-none">{player.flag}</span>}
-          <span className="truncate font-semibold text-slate-100">{player.name}</span>
+          <span className="truncate font-semibold text-sand-100">{player.name}</span>
           {player.rating != null && (
-            <span className="text-xs font-medium text-slate-400">({player.rating})</span>
+            <span className="text-xs font-medium text-sand-400">({player.rating})</span>
           )}
           {!player.connected && (
-            <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-400">
+            <span className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent">
               reconnecting…
             </span>
           )}
         </div>
 
-        <div className="mt-1 flex h-4 items-center gap-0.5 text-slate-400">
+        <div className="mt-1 flex h-4 items-center gap-0.5 text-sand-400">
           {captured.length === 0 ? (
-            <span className="text-[11px] text-slate-600">no captures yet</span>
+            <span className="text-[11px] text-sand-600">no captures yet</span>
           ) : (
             captured.map((p, i) => (
               <span key={`${p}-${i}`} className="text-sm leading-none">
@@ -88,7 +88,7 @@ export default function PlayerBar({
             ))
           )}
           {advantage != null && advantage > 0 && (
-            <span className="ml-1 text-[11px] font-semibold text-emerald-400">
+            <span className="ml-1 text-[11px] font-semibold text-aqua-bright">
               +{advantage}
             </span>
           )}
@@ -98,10 +98,10 @@ export default function PlayerBar({
       {/* Color chip */}
       <span
         className={cn(
-          "rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wider",
+          "rounded-md px-2 py-1 font-display text-[10px] uppercase tracking-[0.15em]",
           player.color === "w"
-            ? "bg-slate-100/90 text-ink-900"
-            : "bg-ink-900 text-slate-300 ring-1 ring-white/10"
+            ? "bg-sand-100/90 text-ink-950"
+            : "bg-ink-950 text-sand-300 ring-1 ring-sand-200/10"
         )}
       >
         {colorLabel(player.color)}
