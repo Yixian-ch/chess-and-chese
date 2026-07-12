@@ -35,26 +35,29 @@ export default function GameStatus({ state, youAre, className }: GameStatusProps
     <div
       className={cn(
         "glass flex items-center gap-3 px-4 py-3 transition-colors",
-        tone === "check" && "ring-1 ring-rose-500/40",
-        tone === "win" && "ring-1 ring-emerald-500/40",
+        tone === "check" && "ring-1 ring-coral/40",
+        tone === "win" && "ring-1 ring-accent/40",
+        tone === "turn" && "ring-1 ring-holo/20",
         className
       )}
     >
       <StatusDot tone={tone} />
       <div className="min-w-0 flex-1">
+        {/* The live-turn headline speaks in the monument holo screen's voice —
+            same face and cyan glow as the "MATCH START" panel in the scene. */}
         <p
           className={cn(
-            "truncate text-sm font-semibold",
-            tone === "check" && "text-rose-300",
-            tone === "win" && "text-emerald-300",
-            tone === "draw" && "text-slate-200",
-            tone === "turn" && "text-slate-100"
+            "truncate text-sm",
+            tone === "turn" && "holo-text",
+            tone === "check" && "font-display uppercase tracking-[0.12em] text-coral-bright",
+            tone === "win" && "font-display uppercase tracking-[0.12em] text-accent-glow",
+            tone === "draw" && "font-display uppercase tracking-[0.12em] text-sand-300"
           )}
         >
           {headline}
         </p>
         {!result.isOver && (
-          <p className="truncate text-xs text-slate-500">
+          <p className="truncate text-xs text-sand-500">
             {state.history.length === 0
               ? "Make the first move to begin"
               : `Move ${Math.floor(state.history.length / 2) + 1}`}
@@ -65,8 +68,10 @@ export default function GameStatus({ state, youAre, className }: GameStatusProps
       {!result.isOver && (
         <span
           className={cn(
-            "rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wider",
-            turn === "w" ? "bg-slate-100 text-ink-900" : "bg-ink-900 text-slate-300 ring-1 ring-white/10"
+            "rounded-md px-2 py-1 font-display text-[10px] uppercase tracking-[0.15em]",
+            turn === "w"
+              ? "bg-sand-100 text-ink-950"
+              : "bg-ink-950 text-sand-300 ring-1 ring-sand-200/10"
           )}
         >
           {turn === "w" ? "White" : "Black"} to move
@@ -84,16 +89,16 @@ function turnLabel(turn: PlayerColor, youAre?: PlayerColor) {
 function StatusDot({ tone }: { tone: "win" | "draw" | "check" | "turn" }) {
   const color =
     tone === "win"
-      ? "bg-emerald-400"
+      ? "bg-accent"
       : tone === "check"
-        ? "bg-rose-400"
+        ? "bg-coral"
         : tone === "draw"
-          ? "bg-slate-400"
-          : "bg-accent-glow";
+          ? "bg-sand-400"
+          : "bg-holo";
   return (
     <span className="relative flex h-2.5 w-2.5 shrink-0">
       {tone === "turn" && (
-        <span className={cn("absolute inline-flex h-full w-full animate-pulse-ring rounded-full", color)} />
+        <span className={cn("absolute inline-flex h-full w-full animate-ping rounded-full opacity-60", color)} />
       )}
       <span className={cn("relative inline-flex h-2.5 w-2.5 rounded-full", color)} />
     </span>

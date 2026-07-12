@@ -12,7 +12,7 @@ body {
 }
 
 body {
-  @apply bg-ink-950 text-slate-100 antialiased;
+  @apply bg-ink-950 text-sand-100 antialiased;
   background-image: theme("backgroundImage.app-gradient");
   background-attachment: fixed;
   /* Respect mobile safe areas (notches / home indicator) */
@@ -20,7 +20,7 @@ body {
     env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
-/* Prevent the long-press / text-selection jitter while dragging pieces on touch */
+/* Prevent the long-press / text-selection jitter while tapping pieces on touch */
 .no-touch-callout {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -30,10 +30,35 @@ body {
 
 @layer components {
   .glass {
-    @apply rounded-2xl border border-white/10 bg-white/[0.04] shadow-glass backdrop-blur-xl;
+    @apply rounded-2xl border border-sand-200/[0.12] bg-ink-700/30 shadow-glass backdrop-blur-xl;
   }
   .glass-strong {
-    @apply rounded-2xl border border-white/10 bg-ink-800/60 shadow-glass backdrop-blur-2xl;
+    @apply rounded-2xl border border-sand-200/[0.12] bg-ink-800/70 shadow-glass backdrop-blur-2xl;
+  }
+  /* Holo lettering — the in-game echo of the monument's "MATCH START" screen */
+  .holo-text {
+    @apply font-display uppercase tracking-[0.12em] text-holo;
+    text-shadow: 0 0 14px rgba(127, 227, 216, 0.45);
+  }
+}
+
+/* Monument match-start overlay: rises in after the architecture assembles */
+@keyframes monument-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.monument-overlay {
+  animation: monument-rise 0.9s ease-out 2.8s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .monument-overlay {
+    animation: none;
   }
 }
 
@@ -42,8 +67,8 @@ body {
   width: 6px;
 }
 .scroll-slim::-webkit-scrollbar-thumb {
-  @apply rounded-full bg-white/10;
+  @apply rounded-full bg-sand-200/10;
 }
 .scroll-slim::-webkit-scrollbar-thumb:hover {
-  @apply bg-white/20;
+  @apply bg-sand-200/20;
 }

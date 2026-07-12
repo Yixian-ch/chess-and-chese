@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import type { Square } from "chess.js";
-import ChessBoard from "@/components/board/ChessBoard";
 import PlayerBar from "@/components/game/PlayerBar";
 import MoveHistory from "@/components/game/MoveHistory";
 import GameStatus from "@/components/game/GameStatus";
@@ -28,6 +28,16 @@ import { cn } from "@/lib/utils/cn";
 const CLIENT_ID_KEY = "cc:clientId";
 const NAME_KEY = "cc:name";
 
+// The 3D plaza board is WebGL and client-only; while its chunk loads we hold
+// the square slot so the layout doesn't jump.
+const GameBoard3D = dynamic(
+  () => import("@/components/monument/GameBoard3D"),
+  {
+    ssr: false,
+    loading: () => <div className="aspect-square w-full" />,
+  }
+);
+
 /**
  * Builds a stand-in PlayerInfo for an unoccupied seat so PlayerBar always has
  * something to render. The local player sees "You" before anyone else joins;
@@ -50,6 +60,13 @@ export default function RoomPage({ params }: { params: { roomId: string } }) {
   // gate the join on a non-empty value so we never claim a seat as "".
   const [clientId, setClientId] = useState("");
   const [name, setName] = useState("Guest");
+  const [reducedMotion, setReducedMotion] = useState(false);
+
+  useEffect(() => {
+    setReducedMotion(
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  }, []);
 
   useEffect(() => {
     let id = localStorage.getItem(CLIENT_ID_KEY);
@@ -87,7 +104,7 @@ export default function RoomPage({ params }: { params: { roomId: string } }) {
 
   // The board is read-only unless it's genuinely our turn on a live game we're
   // seated in. Any other condition (spectating, game over, offline, not our
-  // turn) locks dragging so we can't desync from the authoritative state.
+  // turn) locks interaction so we can't desync from the authoritative state.
   const boardDisabled =
     state.result.isOver ||
     role === "spectator" ||
@@ -138,19 +155,20 @@ export default function RoomPage({ params }: { params: { roomId: string } }) {
           />
 
           <div className="relative">
-            <ChessBoard
-              position={state.fen}
-              onPieceDrop={(from: Square, to: Square) => makeMove(from, to)}
+            <GameBoard3D
+              fen={state.fen}
               orientation={orientation}
+              myColor={role === "w" || role === "b" ? role : null}
               disabled={boardDisabled}
-              className="animate-fade-in-up"
+              onMove={(from: Square, to: Square) => makeMove(from, to)}
+              reducedMotion={reducedMotion}
             />
 
             {/* Subtle overlay while the socket is re-establishing — the board
                 stays visible but un-interactive until authoritative sync lands. */}
             {reconnecting && (
-              <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-slate-950/55 backdrop-blur-sm">
-                <span className="glass px-4 py-2 text-sm font-semibold text-slate-200">
+              <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-ink-950/60 backdrop-blur-sm">
+                <span className="glass px-4 py-2 text-sm font-semibold text-sand-200">
                   Reconnecting…
                 </span>
               </div>
@@ -199,19 +217,23 @@ function Header({
   return (
     <header className="flex items-center justify-between gap-3">
       <div className="flex items-center gap-2.5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-accent to-fuchsia-500 text-lg shadow-glow">
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-accent to-coral text-lg text-ink-950 shadow-glow">
           ♟
         </div>
         <div className="leading-tight">
-          <h1 className="text-base font-bold tracking-tight text-slate-100">Chess &amp; Chese</h1>
-          <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
+          <h1 className="font-display text-base uppercase tracking-[0.22em] text-sand-100">
+            Chess &amp; Chese
+          </h1>
+          <p className="flex items-center gap-1.5 text-[11px] text-sand-500">
             <span className={cn("h-1.5 w-1.5 rounded-full", indicator.dot)} />
             {indicator.text}
           </p>
         </div>
       </div>
       <div className="glass flex items-center gap-2 px-3 py-1.5">
-        <span className="text-[11px] uppercase tracking-wider text-slate-500">Room</span>
+        <span className="font-display text-[11px] uppercase tracking-[0.2em] text-sand-500">
+          Room
+        </span>
         <code className="font-mono text-sm font-semibold text-accent-glow">{roomId}</code>
       </div>
     </header>
@@ -229,18 +251,18 @@ function connectionLabel(
   reconnecting: boolean
 ): { dot: string; text: string } {
   if (reconnecting || status === "reconnecting") {
-    return { dot: "bg-amber-400 animate-pulse", text: "Reconnecting…" };
+    return { dot: "bg-accent animate-pulse", text: "Reconnecting…" };
   }
   if (status === "connected") {
     return {
-      dot: "bg-emerald-400",
+      dot: "bg-aqua-bright",
       text: latency != null ? `Connected · ${latency}ms` : "Connected",
     };
   }
   if (status === "connecting") {
-    return { dot: "bg-amber-400 animate-pulse", text: "Connecting…" };
+    return { dot: "bg-accent animate-pulse", text: "Connecting…" };
   }
-  return { dot: "bg-rose-500", text: "Offline" };
+  return { dot: "bg-coral", text: "Offline" };
 }
 
 /**
@@ -259,8 +281,8 @@ function RoleBadge({ role }: { role: Role }) {
     <div className="mt-3 flex">
       <span
         className={cn(
-          "glass inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold",
-          role === "spectator" ? "text-slate-400" : "text-accent-glow"
+          "glass inline-flex items-center gap-1.5 px-2.5 py-1 font-display text-[11px] uppercase tracking-[0.18em]",
+          role === "spectator" ? "text-sand-400" : "text-accent-glow"
         )}
       >
         {label}
@@ -328,7 +350,7 @@ function ControlButton({
         "disabled:cursor-not-allowed disabled:opacity-40",
         variant === "accent"
           ? "bg-accent/20 text-accent-glow hover:bg-accent/30"
-          : "text-slate-300 hover:bg-white/[0.07]"
+          : "text-sand-300 hover:bg-sand-100/[0.07]"
       )}
     >
       <span className="text-base leading-none">{icon}</span>
@@ -346,7 +368,7 @@ function ErrorToast({ message }: { message: string }) {
   return (
     <div
       key={message}
-      className="glass animate-fade-in-up pointer-events-none fixed inset-x-0 bottom-4 z-50 mx-auto flex w-fit max-w-[90%] items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium text-rose-200 ring-1 ring-rose-500/40"
+      className="glass animate-fade-in-up pointer-events-none fixed inset-x-0 bottom-4 z-50 mx-auto flex w-fit max-w-[90%] items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium text-coral-bright ring-1 ring-coral/40"
     >
       <span className="text-base leading-none">⚠</span>
       {message}
