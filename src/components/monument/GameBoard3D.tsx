@@ -115,9 +115,10 @@ export default function GameBoard3D({
 }
 
 /**
- * Isometric rig framing just the plaza. White sits at the classic (1,1,1)
- * corner; for Black the camera swings to the opposite corner so their own army
- * reads from the bottom.
+ * Traditional player rig: the camera sits behind your own back rank, looking
+ * straight up the board at a 45° tilt — files run left-right, your army at the
+ * bottom, exactly like sitting at a physical board. For Black it swings to the
+ * opposite side.
  */
 function GameRig({ orientation }: { orientation: PieceColor }) {
   const camera = useRef<OrthoCam>(null);
@@ -127,10 +128,10 @@ function GameRig({ orientation }: { orientation: PieceColor }) {
     const cam = camera.current;
     if (!cam) return;
     const side = orientation === "w" ? 1 : -1;
-    cam.position.set(40 * side, 40, 40 * side);
+    cam.position.set(0, 40, 40 * side);
     cam.lookAt(0, BOARD.tileY - 0.7, 0);
-    // The plaza reads ~12.6 world-units wide on the iso diagonal.
-    cam.zoom = Math.min(size.width, size.height) / 12.6;
+    // Head-on, the plaza spans ~8.4 units wide / ~6 deep after foreshortening.
+    cam.zoom = Math.min(size.width, size.height) / 10.2;
     cam.updateProjectionMatrix();
   }, [size, orientation]);
 

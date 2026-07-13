@@ -5,6 +5,7 @@ import {
   toGameState,
 } from "../lib/chess/engine";
 import type {
+  GameResult,
   GameState,
   PlayerColor,
   PlayerInfo,
@@ -35,6 +36,12 @@ interface Room {
   turnTimer: ReturnType<typeof setTimeout> | null;
   /** Milliseconds before the current player forfeits on timeout. */
   turnTimeoutMs: number;
+  /**
+   * A time-forfeit verdict. chess.js has no notion of losing on time, so the
+   * game object alone can't express it — this field overrides the engine's
+   * live result in getState() and blocks further moves in applyMove().
+   */
+  timeoutResult: GameResult | null;
 }
 
 export interface JoinResult {
@@ -70,6 +77,7 @@ class RoomManager {
         createdAt: Date.now(),
         turnTimer: null,
         turnTimeoutMs: 60_000,
+        timeoutResult: null,
       };
       this.rooms.set(roomId, room);
     }
@@ -91,14 +99,32 @@ class RoomManager {
    * Seat a connecting socket. First arrival → White, second → Black, the rest
    * spectate. A returning `clientId` reclaims its prior seat (and we report
    * `reconnected: true` so the server can broadcast a reconnection notice).
+   * @param onTimeout Passed through to the turn timer, which arms itself the
+   *   moment both seats are filled (the clock never runs against an empty seat).
    */
   join(
     roomId: string,
     clientId: string,
     name: string,
-    socketId: string
+    socketId: string,
+    onTimeout?: (room: Room) => void
   ): JoinResult {
     const room = this.getOrCreate(roomId);
+    const result = this.seat(room, roomId, clientId, name, socketId);
+    // Second player just sat down on a live game → the current turn now ticks.
+    if (!room.timeoutResult && !room.game.isGameOver()) {
+      this.startTurnTimer(room, onTimeout);
+    }
+    return result;
+  }
+
+  private seat(
+    room: Room,
+    roomId: string,
+    clientId: string,
+    name: string,
+    socketId: string
+  ): JoinResult {
 
     // 1) Reclaim an existing player seat for this client.
     const existingColor = this.colorOf(room, clientId);
@@ -162,6 +188,9 @@ class RoomManager {
 
     const color = this.colorOf(room, clientId);
     if (!color) return { ok: false, error: "not_a_player" };
+    if (room.timeoutResult || room.game.isGameOver()) {
+      return { ok: false, error: "game_over" };
+    }
     if (room.game.turn() !== color) return { ok: false, error: "not_your_turn" };
 
     const applied = makeMove(room.game, {
@@ -211,7 +240,12 @@ class RoomManager {
   /** Authoritative, serializable game snapshot for a room. */
   getState(roomId: string): GameState {
     const room = this.getOrCreate(roomId);
-    return toGameState(room.game);
+    const state = toGameState(room.game);
+    // A time forfeit lives outside chess.js — overlay it on the live result.
+    if (room.timeoutResult && !state.result.isOver) {
+      return { ...state, result: room.timeoutResult };
+    }
+    return state;
   }
 
   /** Public, serializable roster for a room. */
@@ -256,6 +290,7 @@ class RoomManager {
 
     this.clearTurnTimer(room);
     room.game = createGame();
+    room.timeoutResult = null;
     this.startTurnTimer(room, onTimeout);
     return room;
   }
@@ -267,21 +302,21 @@ class RoomManager {
    */
   private startTurnTimer(room: Room, onTimeout?: (room: Room) => void): void {
     if (room.turnTimer) return; // already ticking
+    // No clock while a seat is empty — you can't lose on time to nobody.
+    if (!room.seats.w || !room.seats.b) return;
 
     const currentTurn = room.game.turn(); // "w" | "b"
     room.turnTimer = setTimeout(() => {
-      // The player whose turn it was has run out of time.
-      // The opponent wins.
-      const winner: PlayerColor = currentTurn === "w" ? "b" : "w";
-      const loserName =
-        room.seats[currentTurn]?.name ?? (currentTurn === "w" ? "White" : "Black");
-
-      // Force the game into a timeout result via chess.js resignation.
-      // We use the PGN header to mark the reason, then set isGameOver.
-      room.game.header("Result", currentTurn === "w" ? "0-1" : "1-0");
-      room.game.header("Termination", "time forfeit");
-
       room.turnTimer = null;
+
+      // The player whose turn it was ran out of time — the opponent wins.
+      const winner: PlayerColor = currentTurn === "w" ? "b" : "w";
+      room.timeoutResult = {
+        isOver: true,
+        winner,
+        reason: "timeout",
+        label: `${winner === "w" ? "White" : "Black"} wins on time`,
+      };
 
       // Notify the caller so it can broadcast the updated state.
       onTimeout?.(room);

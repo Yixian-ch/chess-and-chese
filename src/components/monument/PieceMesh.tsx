@@ -88,14 +88,14 @@ function Body({
 
 function Sculpture({ type, s }: { type: PieceType; s: SideStyle }) {
   switch (type) {
-    case "p": // pawn — a simple cone with a glowing tip bead
+    case "p": // pawn — the classic squat taper with a round ball head
       return (
         <>
-          <Body s={s} position={[0, 0.3, 0]}>
-            <coneGeometry args={[0.2, 0.52, s.seg]} />
+          <Body s={s} position={[0, 0.19, 0]}>
+            <coneGeometry args={[0.19, 0.34, s.seg]} />
           </Body>
-          <Body s={s} glow={s.accentGlow} position={[0, 0.6, 0]}>
-            <sphereGeometry args={[0.055, 12, 12]} />
+          <Body s={s} position={[0, 0.42, 0]}>
+            <sphereGeometry args={[0.125, s.flat ? 6 : 16, s.flat ? 4 : 12]} />
           </Body>
         </>
       );
@@ -151,47 +151,87 @@ function Sculpture({ type, s }: { type: PieceType; s: SideStyle }) {
           </Body>
         </>
       );
-    case "b": // bishop — tall taper with a floating glow bead in a notch
+    case "b": // bishop — tall taper wearing a mitre: egg head, glowing slit, tip bead
       return (
         <>
-          <Body s={s} position={[0, 0.38, 0]}>
-            <coneGeometry args={[0.19, 0.76, s.seg]} />
+          <Body s={s} position={[0, 0.29, 0]}>
+            <coneGeometry args={[0.2, 0.58, s.seg]} />
           </Body>
-          <Body s={s} glow={s.accentGlow} position={[0, 0.82, 0]}>
-            <sphereGeometry args={[0.06, 12, 12]} />
+          <Body
+            s={s}
+            position={[0, 0.66, 0]}
+            scale={[1, 1.4, 1]}
+          >
+            <sphereGeometry args={[0.13, s.flat ? 6 : 16, s.flat ? 4 : 12]} />
+          </Body>
+          {/* the mitre's diagonal cut, drawn as a glowing slash across the head */}
+          <Body
+            s={s}
+            glow={s.accentGlow}
+            position={[0, 0.68, 0]}
+            rotation={[0, 0, -0.7]}
+          >
+            <boxGeometry args={[0.34, 0.035, 0.05]} />
+          </Body>
+          <Body s={s} glow={s.accentGlow} position={[0, 0.91, 0]}>
+            <sphereGeometry args={[0.045, 10, 10]} />
           </Body>
         </>
       );
-    case "q": // queen — taper crowned with an emissive ring and orb
+    case "q": // queen — tall taper with a spiked coronet around a glowing orb
       return (
         <>
-          <Body s={s} position={[0, 0.46, 0]}>
-            <coneGeometry args={[0.235, 0.92, s.seg]} />
+          <Body s={s} position={[0, 0.42, 0]}>
+            <coneGeometry args={[0.24, 0.84, s.seg]} />
           </Body>
           <Body
             s={s}
             glow={s.accentGlow}
-            position={[0, 0.78, 0]}
+            position={[0, 0.86, 0]}
             rotation={[Math.PI / 2, 0, 0]}
           >
-            <torusGeometry args={[0.13, 0.024, 10, s.flat ? 7 : 32]} />
+            <torusGeometry args={[0.115, 0.022, 8, s.flat ? 7 : 28]} />
           </Body>
-          <Body s={s} glow={s.accentGlow} position={[0, 1.0, 0]}>
-            <sphereGeometry args={[0.075, 14, 14]} />
+          {Array.from({ length: 6 }, (_, i) => {
+            const a = (i / 6) * Math.PI * 2;
+            return (
+              <Body
+                key={i}
+                s={s}
+                position={[Math.cos(a) * 0.1, 0.95, Math.sin(a) * 0.1]}
+              >
+                <coneGeometry args={[0.032, 0.13, s.flat ? 4 : 8]} />
+              </Body>
+            );
+          })}
+          <Body s={s} glow={s.accentGlow} position={[0, 1.04, 0]}>
+            <sphereGeometry args={[0.06, 12, 12]} />
           </Body>
         </>
       );
-    case "k": // king — tallest tower, capped by a bright floating orb
+    case "k": // king — tallest tower, crown band and a cross finial
       return (
         <>
-          <Body s={s} position={[0, 0.5, 0]}>
-            <cylinderGeometry args={[0.13, 0.27, 1.0, s.seg]} />
+          <Body s={s} position={[0, 0.48, 0]}>
+            <cylinderGeometry args={[0.14, 0.27, 0.96, s.seg]} />
           </Body>
-          <Body s={s} position={[0, 1.04, 0]}>
-            <boxGeometry args={[0.2, 0.06, 0.2]} />
+          <Body
+            s={s}
+            glow={s.accentGlow}
+            position={[0, 0.94, 0]}
+            rotation={[Math.PI / 2, 0, 0]}
+          >
+            <torusGeometry args={[0.14, 0.028, 8, s.flat ? 7 : 28]} />
           </Body>
-          <Body s={s} glow={s.accentGlow} position={[0, 1.2, 0]}>
-            <sphereGeometry args={[0.09, 16, 16]} />
+          <Body s={s} position={[0, 1.0, 0]}>
+            <boxGeometry args={[0.22, 0.06, 0.22]} />
+          </Body>
+          {/* the cross every player scans for first */}
+          <Body s={s} glow={s.accentGlow} position={[0, 1.16, 0]}>
+            <boxGeometry args={[0.045, 0.26, 0.045]} />
+          </Body>
+          <Body s={s} glow={s.accentGlow} position={[0, 1.21, 0]}>
+            <boxGeometry args={[0.17, 0.045, 0.045]} />
           </Body>
         </>
       );

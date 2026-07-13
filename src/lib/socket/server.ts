@@ -55,7 +55,14 @@ export function registerSocketHandlers(io: ChessServer): void {
         roomId,
         clientId,
         name,
-        socket.id
+        socket.id,
+        (r) => {
+          // Turn timer expired — broadcast the timeout result to all clients.
+          io.to(roomId).emit(SocketEvents.GAME_STATE_SYNC, {
+            room: roomManager.toRoomInfo(r),
+            state: roomManager.getState(roomId),
+          });
+        }
       );
 
       // Remember where this socket sits so disconnect handling is O(1).
