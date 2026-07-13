@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import type { Square } from "chess.js";
 import PlayerBar from "@/components/game/PlayerBar";
@@ -12,6 +12,7 @@ import { useGameState } from "@/hooks/useGameState";
 import { useReconnect } from "@/hooks/useReconnect";
 import type { Role } from "@/lib/socket/events";
 import type { PlayerColor, PlayerInfo } from "@/lib/chess/types";
+import { audio } from "@/lib/audio/engine";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -115,6 +116,13 @@ export default function RoomPage({ params }: { params: { roomId: string } }) {
   const opponentPlayer =
     room?.players[opponent] ?? placeholderPlayer(opponent, youAre);
 
+  // Ambient music + sfx switch — engine state lives outside React.
+  const soundOn = useSyncExternalStore(
+    audio.subscribe,
+    audio.isEnabled,
+    () => true
+  );
+
   const sidebar = useMemo(
     () => (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -124,12 +132,14 @@ export default function RoomPage({ params }: { params: { roomId: string } }) {
           onFlip={() => setFlipped((f) => !f)}
           onResync={requestSync}
           onRematch={requestRematch}
+          soundOn={soundOn}
+          onToggleSound={() => audio.setEnabled(!soundOn)}
           isGameOver={state.result.isOver}
           isPlayer={role !== "spectator"}
         />
       </div>
     ),
-    [state, youAre, requestSync]
+    [state, youAre, requestSync, soundOn]
   );
 
   return (
@@ -301,19 +311,28 @@ function Controls({
   onFlip,
   onResync,
   onRematch,
+  soundOn,
+  onToggleSound,
   isGameOver,
   isPlayer,
 }: {
   onFlip: () => void;
   onResync: () => void;
   onRematch: () => void;
+  soundOn: boolean;
+  onToggleSound: () => void;
   isGameOver: boolean;
   isPlayer: boolean;
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         <ControlButton label="Flip" onClick={onFlip} icon="⇅" />
+        <ControlButton
+          label={soundOn ? "Sound" : "Muted"}
+          onClick={onToggleSound}
+          icon={soundOn ? "♪" : "∅"}
+        />
         <ControlButton label="Resync" onClick={onResync} icon="⟳" variant="accent" />
       </div>
       {isGameOver && isPlayer && (
