@@ -280,6 +280,27 @@ class RoomManager {
   }
 
   /**
+   * DEV ONLY — overwrite a room's position from a FEN so features deep into a
+   * game (promotion, mate, rematch) can be tested without playing there. The
+   * socket layer refuses to call this in production. Returns false on a FEN
+   * chess.js won't accept.
+   */
+  loadFen(roomId: string, fen: string): boolean {
+    const room = this.rooms.get(roomId);
+    if (!room) return false;
+    let game: Chess;
+    try {
+      game = createGame(fen);
+    } catch {
+      return false;
+    }
+    this.clearTurnTimer(room);
+    room.game = game;
+    room.timeoutResult = null;
+    return true;
+  }
+
+  /**
    * Reset the game for a rematch. Clears the board, result, and restarts
    * the turn timer. Both players keep their seats and colors.
    * @param onTimeout Optional callback invoked when the turn timer expires.

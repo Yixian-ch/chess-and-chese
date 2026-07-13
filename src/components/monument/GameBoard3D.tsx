@@ -21,6 +21,7 @@ import {
   type ScenePiece,
 } from "./chessState";
 import { audio } from "@/lib/audio/engine";
+import type { PromotionPiece } from "@/lib/chess/types";
 import { cn } from "@/lib/utils/cn";
 
 /** Entrance cues for the in-game view — much brisker than the landing scene. */
@@ -41,9 +42,10 @@ export interface GameBoard3DProps {
   disabled: boolean;
   /**
    * Attempt a move. Returns true when accepted (the optimistic fen update
-   * animates the piece), false to leave the position untouched.
+   * animates the piece), false to leave the position untouched. `promotion`
+   * is set when the player picked a piece from the promotion overlay.
    */
-  onMove: (from: Square, to: Square) => boolean;
+  onMove: (from: Square, to: Square, promotion?: PromotionPiece) => boolean;
   reducedMotion?: boolean;
   className?: string;
 }
@@ -70,6 +72,18 @@ export default function GameBoard3D({
     window.addEventListener("pointerdown", unlock, { once: true });
     return () => window.removeEventListener("pointerdown", unlock);
   }, []);
+
+  // A pawn reaching the last rank parks here until the player picks a piece
+  // from the overlay; only then does the move go out. Any position change or
+  // lock while the picker is open (server sync, timeout) discards it — the
+  // choice would be based on a stale board.
+  const [promotion, setPromotion] = useState<{
+    from: Square;
+    to: Square;
+  } | null>(null);
+  useEffect(() => {
+    setPromotion(null);
+  }, [fen, disabled]);
 
   return (
     <div
@@ -116,9 +130,78 @@ export default function GameBoard3D({
             myColor={myColor}
             disabled={disabled}
             onMove={onMove}
+            onPromotion={(from, to) => setPromotion({ from, to })}
           />
         </ReducedMotionContext.Provider>
       </Canvas>
+
+      {promotion && (
+        <PromotionPicker
+          color={myColor ?? "w"}
+          onPick={(piece) => {
+            const p = promotion;
+            setPromotion(null);
+            onMove(p.from, p.to, piece);
+          }}
+          onCancel={() => setPromotion(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+const PROMOTION_CHOICES: {
+  piece: PromotionPiece;
+  glyph: Record<PieceColor, string>;
+  label: string;
+}[] = [
+  { piece: "q", glyph: { w: "♕", b: "♛" }, label: "Queen" },
+  { piece: "r", glyph: { w: "♖", b: "♜" }, label: "Rook" },
+  { piece: "b", glyph: { w: "♗", b: "♝" }, label: "Bishop" },
+  { piece: "n", glyph: { w: "♘", b: "♞" }, label: "Knight" },
+];
+
+/**
+ * DOM overlay asking which piece the pawn becomes. Queen sits first (the
+ * near-universal choice); clicking the backdrop cancels the whole move so a
+ * mis-click never silently auto-queens.
+ */
+function PromotionPicker({
+  color,
+  onPick,
+  onCancel,
+}: {
+  color: PieceColor;
+  onPick: (piece: PromotionPiece) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div
+      className="absolute inset-0 z-20 flex items-center justify-center bg-ink-950/55 backdrop-blur-sm"
+      onClick={onCancel}
+    >
+      <div
+        className="glass flex flex-col items-center gap-3 px-5 py-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <span className="font-display text-[11px] uppercase tracking-[0.22em] text-sand-400">
+          Promote to
+        </span>
+        <div className="flex gap-2">
+          {PROMOTION_CHOICES.map((c) => (
+            <button
+              key={c.piece}
+              onClick={() => onPick(c.piece)}
+              className="glass flex h-16 w-14 flex-col items-center justify-center gap-0.5 transition-all hover:bg-accent/20 active:scale-95"
+            >
+              <span className="text-2xl leading-none">{c.glyph[color]}</span>
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-sand-400">
+                {c.label}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -193,11 +276,14 @@ function GameStage({
   myColor,
   disabled,
   onMove,
+  onPromotion,
 }: {
   fen: string;
   myColor: PieceColor | null;
   disabled: boolean;
-  onMove: (from: Square, to: Square) => boolean;
+  onMove: (from: Square, to: Square, promotion?: PromotionPiece) => boolean;
+  /** A promotion move needs a piece choice first — open the overlay. */
+  onPromotion: (from: Square, to: Square) => void;
 }) {
   const chess = useMemo(() => new Chess(fen), [fen]);
   const [pieces, setPieces] = useState<ScenePiece[]>(() =>
@@ -251,11 +337,21 @@ function GameStage({
   const tryMove = useCallback(
     (to: Square) => {
       if (!selected || !highlights.has(to)) return false;
+      // A pawn reaching the last rank must not auto-queen: park the move and
+      // let the overlay ask which piece it becomes.
+      const isPromotion = chess
+        .moves({ square: selected, verbose: true })
+        .some((m) => m.to === to && m.promotion);
+      if (isPromotion) {
+        onPromotion(selected, to);
+        setSelected(null);
+        return true;
+      }
       const accepted = onMove(selected, to);
       if (accepted) setSelected(null);
       return accepted;
     },
-    [selected, highlights, onMove]
+    [selected, highlights, chess, onMove, onPromotion]
   );
 
   const onSquareClick = useCallback(

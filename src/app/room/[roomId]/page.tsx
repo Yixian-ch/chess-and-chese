@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
-import type { Square } from "chess.js";
 import PlayerBar from "@/components/game/PlayerBar";
 import MoveHistory from "@/components/game/MoveHistory";
 import GameStatus from "@/components/game/GameStatus";
@@ -10,7 +9,7 @@ import { useSocket } from "@/hooks/useSocket";
 import type { ConnectionStatus } from "@/hooks/useSocket";
 import { useGameState } from "@/hooks/useGameState";
 import { useReconnect } from "@/hooks/useReconnect";
-import type { Role } from "@/lib/socket/events";
+import { SocketEvents, type Role } from "@/lib/socket/events";
 import type { PlayerColor, PlayerInfo } from "@/lib/chess/types";
 import { audio } from "@/lib/audio/engine";
 import { cn } from "@/lib/utils/cn";
@@ -28,6 +27,15 @@ import { cn } from "@/lib/utils/cn";
 // server can hand the same seat back after a reload or a reconnect.
 const CLIENT_ID_KEY = "cc:clientId";
 const NAME_KEY = "cc:name";
+
+// Dev-only starting positions reachable via ?debug=<name> on the room URL, so
+// late-game features (promotion picker, game-over, rematch) can be tested
+// without playing a full game. `promo`: both sides one push from promoting.
+// `mate`: white mates in one with Ra8.
+const DEBUG_POSITIONS: Record<string, string> = {
+  promo: "8/P6k/8/8/8/8/p6K/8 w - - 0 1",
+  mate: "6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1",
+};
 
 // The 3D plaza board is WebGL and client-only; while its chunk loads we hold
 // the square slot so the layout doesn't jump.
@@ -88,6 +96,21 @@ export default function RoomPage({ params }: { params: { roomId: string } }) {
     { roomId, clientId, name }
   );
   const { reconnecting } = useReconnect(socket, requestSync);
+
+  // Dev-only: ?debug=promo|mate (or a raw ?fen=…) rewrites the room's position
+  // once we're joined, then strips the param so a reload doesn't re-reset.
+  // The server ignores the event in production; this guard just avoids noise.
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" || !socket || !room) return;
+    const params = new URLSearchParams(window.location.search);
+    const fen = params.get("fen") ?? DEBUG_POSITIONS[params.get("debug") ?? ""];
+    if (!fen) return;
+    socket.emit(SocketEvents.DEBUG_LOAD_FEN, { roomId, fen });
+    const url = new URL(window.location.href);
+    url.searchParams.delete("fen");
+    url.searchParams.delete("debug");
+    window.history.replaceState(null, "", url);
+  }, [socket, room, roomId]);
 
   // Spectators always watch from White's side; players see their own colour at
   // the bottom. `orientation` is the only piece of state that stays local —
@@ -170,7 +193,7 @@ export default function RoomPage({ params }: { params: { roomId: string } }) {
               orientation={orientation}
               myColor={role === "w" || role === "b" ? role : null}
               disabled={boardDisabled}
-              onMove={(from: Square, to: Square) => makeMove(from, to)}
+              onMove={makeMove}
               reducedMotion={reducedMotion}
             />
 
