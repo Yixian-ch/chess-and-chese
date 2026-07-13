@@ -20,6 +20,7 @@ import {
   type PieceColor,
   type ScenePiece,
 } from "./chessState";
+import { audio } from "@/lib/audio/engine";
 import { cn } from "@/lib/utils/cn";
 
 /** Entrance cues for the in-game view — much brisker than the landing scene. */
@@ -62,6 +63,14 @@ export default function GameBoard3D({
   reducedMotion = false,
   className,
 }: GameBoard3DProps) {
+  // Browsers gate audio behind a user gesture; the first click/tap anywhere
+  // unlocks the context and fades the ambient score in.
+  useEffect(() => {
+    const unlock = () => audio.unlock();
+    window.addEventListener("pointerdown", unlock, { once: true });
+    return () => window.removeEventListener("pointerdown", unlock);
+  }, []);
+
   return (
     <div
       className={cn(
@@ -202,6 +211,23 @@ function GameStage({
     setPieces((prev) => reconcilePieces(prev, chess));
   }, [chess]);
 
+  // One sound per position change, ours or the opponent's: a shrinking piece
+  // count is a capture, an equal one a quiet move, a growing one a board
+  // reset (rematch) — silent. Keyed on the fen string so StrictMode re-runs
+  // and no-op resyncs stay silent too.
+  const lastPosition = useRef<{ fen: string; count: number } | null>(null);
+  useEffect(() => {
+    let count = 0;
+    for (const row of chess.board()) {
+      for (const cell of row) if (cell) count++;
+    }
+    const prev = lastPosition.current;
+    lastPosition.current = { fen, count };
+    if (!prev || prev.fen === fen) return;
+    if (count < prev.count) audio.capture();
+    else if (count === prev.count) audio.move();
+  }, [fen, chess]);
+
   // Any position change or lock invalidates the current selection.
   useEffect(() => {
     setSelected(null);
@@ -216,7 +242,10 @@ function GameStage({
 
   const select = useCallback((sq: Square | null) => {
     setSelected(sq);
-    if (sq) setRippleNonce((n) => n + 1);
+    if (sq) {
+      setRippleNonce((n) => n + 1);
+      audio.select();
+    }
   }, []);
 
   const tryMove = useCallback(
