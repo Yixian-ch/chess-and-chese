@@ -32,9 +32,10 @@ export const palette = {
   indigoDeep: "#232052",
   violetGlow: "#9A6BD4",
 
-  // Board paving
-  boardLight: "#F0C9BC",
-  boardDark: "#66C2B4",
+  // Board paving — classic black & white so the position reads at a glance;
+  // both tones carry a faint warm/violet cast to stay inside the monument look.
+  boardLight: "#F2EDE2",
+  boardDark: "#2E2B3B",
 } as const;
 
 /** Classic isometric rig: camera sits along (1,1,1) → 45° azimuth, 35.26° elevation. */
