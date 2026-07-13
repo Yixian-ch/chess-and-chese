@@ -208,6 +208,29 @@ export function registerSocketHandlers(io: ChessServer): void {
       });
     });
 
+    // --- Dev-only: load an arbitrary position --------------------------------
+    // Lets a developer jump straight to a promotion / mate-in-one / endgame
+    // position instead of playing a full game. Hard-disabled in production.
+    socket.on(SocketEvents.DEBUG_LOAD_FEN, (payload) => {
+      if (process.env.NODE_ENV === "production") return;
+      if (!payload?.roomId || !payload?.fen) return;
+
+      if (!roomManager.loadFen(payload.roomId, payload.fen)) {
+        socket.emit(SocketEvents.ERROR, {
+          code: "bad_fen",
+          message: "debug_load_fen: room missing or FEN invalid.",
+        });
+        return;
+      }
+
+      const room = roomManager.getRoom(payload.roomId);
+      if (!room) return;
+      io.to(payload.roomId).emit(SocketEvents.GAME_STATE_SYNC, {
+        room: roomManager.toRoomInfo(room),
+        state: roomManager.getState(payload.roomId),
+      });
+    });
+
     // --- Heartbeat ----------------------------------------------------------
     // Pure RTT probe: ack immediately with the server clock so the client can
     // estimate latency and clock skew on shaky cross-border links.

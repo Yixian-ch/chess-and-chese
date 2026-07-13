@@ -18,6 +18,8 @@ export const SocketEvents = {
   REQUEST_SYNC: "request_sync",
   HEARTBEAT: "heartbeat",
   REMATCH: "rematch",
+  /** Dev-only: overwrite a room's position from a FEN. Ignored in production. */
+  DEBUG_LOAD_FEN: "debug_load_fen",
   // server → client
   ROOM_JOINED: "room_joined",
   GAME_STATE_SYNC: "game_state_sync",
@@ -51,6 +53,11 @@ export interface MovePayload {
 export interface RequestSyncPayload {
   roomId: string;
   clientId: string;
+}
+
+export interface DebugLoadFenPayload {
+  roomId: string;
+  fen: string;
 }
 
 // --- Server → Client payloads ----------------------------------------------
@@ -97,6 +104,7 @@ export interface ClientToServerEvents {
   /** RTT probe — server immediately acks with its timestamp. */
   heartbeat: (clientSentAt: number, ack: (serverTime: number) => void) => void;
   rematch: (payload: RematchPayload) => void;
+  debug_load_fen: (payload: DebugLoadFenPayload) => void;
 }
 
 export interface ServerToClientEvents {
